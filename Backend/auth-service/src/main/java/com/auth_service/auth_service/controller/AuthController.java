@@ -5,6 +5,7 @@ import com.auth_service.auth_service.dto.LoginRequest;
 import com.auth_service.auth_service.dto.RegisterRequest;
 import com.auth_service.auth_service.service.AuthService;
 import jakarta.validation.Valid;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -32,11 +33,13 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<Map<String, Object>> logout(@RequestHeader(HttpHeaders.AUTHORIZATION) String authHeader) {
         return ResponseEntity.ok(Map.<String, Object>of("message", authService.logout(authHeader)));
     }
 
     @GetMapping("/me")
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<Map<String, Object>> getCurrentUser(Authentication authentication) {
         return ResponseEntity.ok(Map.<String, Object>of(
                 "email", authentication.getName(),
@@ -45,6 +48,7 @@ public class AuthController {
     }
 
     @PatchMapping("/admin/users/{userId}/status")
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<Map<String, Object>> toggleUserStatus(@PathVariable Long userId,
                                                                @RequestParam boolean enabled) {
         return ResponseEntity.ok(Map.<String, Object>of("message", authService.updateUserStatus(userId, enabled)));

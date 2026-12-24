@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Microservices Operations Dashboard</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            font-family: Inter, "Segoe UI", sans-serif;
+            background: #0b1120;
+            color: #e5e7eb;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 28px; }
+        main { max-width: 1440px; margin: 0 auto; }
+        h1 { margin: 0 0 8px; font-size: 28px; }
+        .muted { color: #9ca3af; }
+        .toolbar, .card {
+            background: #111a2e;
+            border: 1px solid #26334d;
+            border-radius: 12px;
+        }
+        .toolbar { padding: 18px; margin: 22px 0; }
+        label { display: block; font-size: 13px; margin-bottom: 8px; color: #cbd5e1; }
+        .toolbar-row { display: flex; gap: 10px; }
+        select, button {
+            min-height: 40px;
+            border-radius: 7px;
+            border: 1px solid #334155;
+            background: #0b1120;
+            color: #e5e7eb;
+            padding: 8px 11px;
+        }
+        button { cursor: pointer; background: #2563eb; border-color: #2563eb; font-weight: 600; }
+        button:disabled { opacity: .6; cursor: wait; }
+        .notice { margin: 12px 0 0; font-size: 13px; color: #9ca3af; }
+        #message { min-height: 20px; margin: 12px 0; color: #fbbf24; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; }
+        .card { padding: 18px; min-width: 0; }
+        .card h2 { font-size: 18px; margin: 0 0 14px; }
+        .status { display: inline-block; padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+        .up { background: #064e3b; color: #6ee7b7; }
+        .down { background: #7f1d1d; color: #fecaca; }
+        .unknown { background: #374151; color: #d1d5db; }
+        .metric-row { display: flex; gap: 8px; margin-top: 14px; }
+        .metric-row select { flex: 1; min-width: 0; }
+        .metric-value { margin-top: 12px; font: 13px/1.5 Consolas, monospace; color: #bfdbfe; overflow-wrap: anywhere; }
+        .service-error { margin-top: 10px; color: #fca5a5; font-size: 13px; overflow-wrap: anywhere; }
+        @media (max-width: 600px) {
+            body { padding: 16px; }
+            .toolbar-row { flex-direction: column; }
+        }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Microservices Operations</h1>
+    <div class="muted">Live local health status and on-demand Actuator metrics</div>
+
+    <section class="toolbar">
+        <div class="toolbar-row">
+            <button id="refresh" type="button">Refresh all</button>
+        </div>
+        <p class="notice">Auto-refreshes health and metrics every 15 seconds. Intended for local development only.</p>
+    </section>
+
+    <div id="message" role="status" aria-live="polite"></div>
+    <section id="services" class="grid" aria-label="Microservice health and metrics"></section>
+</main>
+
+<script>
+    const services = [
+        ["API Gateway", 9080], ["Auth Service", 9081], ["User Service", 9082],
+        ["Product Service", 9083], ["Inventory Service", 9084], ["Order Service", 9085],
+        ["Payment Service", 9086], ["Notification Service", 9087]
+    ];
+    const preferredMetrics = [
+        "process.uptime", "process.cpu.usage", "system.cpu.usage",
+        "jvm.memory.used", "jvm.memory.max", "http.server.requests",
+        "jdbc.connections.active", "hikaricp.connections.active"
+    ];
+    const cards = new Map();
+    const servicesRoot = document.getElementById("services");
+    const message = document.getElementById("message");
+    const refreshButton = document.getElementById("refresh");
+
+    for (const [name] of services) {
+        const card = document.createElement("article");
+        card.className = "card";
+        card.innerHTML = `
+            <h2></h2>
+            <div><span class="status unknown">Not checked</span></div>
+            <div class="metric-row">
+                <select aria-label="Select metric"><option>Refresh to load metrics</option></select>
+                <button type="button" disabled>Read</button>
+            </div>
+            <div class="metric-value"></div>
+            <div class="service-error"></div>`;
+        card.querySelector("h2").textContent = name;
+        servicesRoot.append(card);
+        cards.set(name, {
+            card,
+            status: card.querySelector(".status"),
+            select: card.querySelector("select"),
+            readButton: card.querySelector(".metric-row button"),
+            value: card.querySelector(".metric-value"),
+            error: card.querySelector(".service-error")
+        });
+    }
+
+    async function request(path) {
+        const response = await fetch(path, {
+            headers: { "Accept": "application/json" },
+            cache: "no-store"
+        });
+        if (!response.ok) {
+            throw new Error(`${response.status} ${response.statusText}`);
+        }
+        return response.json();
+    }
+
+    function formatMeasurement(measurement) {
+        const value = Number(measurement.value);
+        const formatted = Number.isFinite(value)
+            ? new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 }).format(value)
+            : String(measurement.value);
+        return `${formatted}${measurement.unit ? ` ${measurement.unit}` : ""}`;
+    }
+
+    async function loadMetric(item, baseUrl) {
+        const name = item.select.value;
+        if (!name) return;
+        item.value.textContent = "Loading metric…";
+        item.error.textContent = "";
+        try {
+            const data = await request(
+                `${baseUrl}/metrics/${encodeURIComponent(name)}`
+            );
+            const measurements = data.measurements || [];
+            item.value.textContent = measurements.length
+                ? measurements.map(value => `${value.statistic}: ${formatMeasurement(value)}`).join(" | ")
+                : "No measurements reported.";
+        } catch (error) {
+            item.value.textContent = "";
+            item.error.textContent = `Metric unavailable: ${error.message}`;
+        }
+    }
+
+    for (const [name, port] of services) {
+        const item = cards.get(name);
+        const baseUrl = `http://127.0.0.1:${port}/actuator`;
+        item.readButton.addEventListener("click", () => loadMetric(item, baseUrl));
+    }
+
+    async function refreshAll() {
+        refreshButton.disabled = true;
+        message.textContent = "Checking services…";
+        await Promise.all(services.map(async ([name, port]) => {
+            const item = cards.get(name);
+            const baseUrl = `http://127.0.0.1:${port}/actuator`;
+            item.status.className = "status unknown";
+            item.status.textContent = "Checking…";
+            item.error.textContent = "";
+            item.value.textContent = "";
+            item.readButton.disabled = true;
+            try {
+                const [health, metrics] = await Promise.all([
+                    request(`${baseUrl}/health`),
+                    request(`${baseUrl}/metrics`)
+                ]);
+                const healthy = health.status === "UP";
+                item.status.className = `status ${healthy ? "up" : "down"}`;
+                item.status.textContent = `Health: ${health.status || "UNKNOWN"}`;
+                const available = new Set(metrics.names || []);
+                const choices = preferredMetrics.filter(name => available.has(name));
+                if (!choices.length) choices.push(...(metrics.names || []).slice(0, 1));
+                item.select.replaceChildren();
+                for (const name of choices) {
+                    const option = document.createElement("option");
+                    option.value = name;
+                    option.textContent = name;
+                    item.select.append(option);
+                }
+                if (!choices.length) {
+                    const option = document.createElement("option");
+                    option.textContent = "No metrics available";
+                    item.select.append(option);
+                }
+                item.readButton.disabled = !choices.length;
+                item.error.textContent = `${(metrics.names || []).length} metrics available`;
+                if (choices.length) {
+                    await loadMetric(item, baseUrl);
+                }
+            } catch (error) {
+                item.status.className = "status down";
+                item.status.textContent = "Unavailable";
+                item.error.textContent = `Could not load health/metrics: ${error.message}`;
+            }
+        }));
+        message.textContent = `Updated at ${new Date().toLocaleTimeString()}. Choose a metric and press Read to inspect its current value.`;
+        refreshButton.disabled = false;
+    }
+
+    refreshButton.addEventListener("click", refreshAll);
+    refreshAll();
+    window.setInterval(refreshAll, 15000);
+</script>
+</body>
+</html>
