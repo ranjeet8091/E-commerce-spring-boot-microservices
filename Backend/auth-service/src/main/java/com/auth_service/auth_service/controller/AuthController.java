@@ -1,8 +1,6 @@
 package com.auth_service.auth_service.controller;
 
-import com.auth_service.auth_service.dto.AuthResponse;
-import com.auth_service.auth_service.dto.LoginRequest;
-import com.auth_service.auth_service.dto.RegisterRequest;
+import com.auth_service.auth_service.dto.*;
 import com.auth_service.auth_service.service.AuthService;
 import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -52,5 +50,20 @@ public class AuthController {
     public ResponseEntity<Map<String, Object>> toggleUserStatus(@PathVariable Long userId,
                                                                @RequestParam boolean enabled) {
         return ResponseEntity.ok(Map.<String, Object>of("message", authService.updateUserStatus(userId, enabled)));
+    }
+
+    @PostMapping("/otp/send")
+    public ResponseEntity<Map<String, String>> sendOtp(@Valid @RequestBody OtpSendRequest request) {
+        return ResponseEntity.ok(Map.of("message", authService.sendLoginOtp(request.email())));
+    }
+
+    @PostMapping("/otp/verify")
+    public ResponseEntity<AuthResponse> verifyOtp(@Valid @RequestBody OtpVerifyRequest request) {
+        return ResponseEntity.ok(authService.verifyLoginOtp(request.email(), request.otp()));
+    }
+
+    @PostMapping("/google")
+    public ResponseEntity<AuthResponse> googleLogin(@Valid @RequestBody GoogleLoginRequest request) {
+        return ResponseEntity.ok(authService.loginWithGoogle(request.idToken()));
     }
 }

@@ -14,6 +14,9 @@ public class RouteValidator {
     public static final List<String> openApiEndpoints = List.of(
             "/api/auth/register",
             "/api/auth/login",
+            "/api/auth/otp/send",
+            "/api/auth/otp/verify",
+            "/api/auth/google",
             // Swagger documentation endpoints
             "/api/auth/v3/api-docs",
             "/api/users/v3/api-docs",
@@ -26,6 +29,9 @@ public class RouteValidator {
 
     public Predicate<ServerHttpRequest> isSecured = request -> {
         String path = request.getURI().getPath();
+        if (request.getMethod() == HttpMethod.OPTIONS) {
+            return false;
+        }
 
         // 1. Register aur Login public hain
         boolean isOpenAuthPath = openApiEndpoints.stream()
