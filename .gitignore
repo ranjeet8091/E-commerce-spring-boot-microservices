@@ -1,0 +1,11 @@
+
+.idea/
+
+# Generated Maven output and local backend archive
+**/target/
+Backend.zip
+
+# Local environment variables and credentials
+.env
+.env.*
+!.env.example
