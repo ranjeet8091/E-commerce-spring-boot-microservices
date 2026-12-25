@@ -45,9 +45,10 @@ public class UserService {
     @Transactional
     public Address addAddress(Long userId, AddressRequest request) {
         UserProfile profile = getProfileById(userId);
+        List<Address> existing = addressRepository.findByUserProfileIdOrderByIdAsc(userId);
+        boolean makeDefault = Boolean.TRUE.equals(request.getIsDefault()) || existing.isEmpty();
 
-        if (Boolean.TRUE.equals(request.getIsDefault())) {
-            List<Address> existing = addressRepository.findByUserProfileIdOrderByIdAsc(userId);
+        if (makeDefault) {
             existing.forEach(addr -> addr.setIsDefault(false));
             addressRepository.saveAll(existing);
         }
@@ -60,10 +61,35 @@ public class UserService {
                 .pincode(request.getPincode())
                 .country(request.getCountry() == null || request.getCountry().isBlank()
                         ? "India" : request.getCountry().trim())
-                .isDefault(Boolean.TRUE.equals(request.getIsDefault()))
+                .isDefault(makeDefault)
                 .userProfile(profile)
                 .build();
 
+        return addressRepository.save(address);
+    }
+
+    @Transactional
+    public Address updateAddress(Long userId, Long addressId, AddressRequest request) {
+        Address address = addressRepository.findByIdAndUserProfileId(addressId, userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Address not found with id: " + addressId));
+
+        List<Address> existing = addressRepository.findByUserProfileIdOrderByIdAsc(userId);
+        boolean makeDefault = Boolean.TRUE.equals(request.getIsDefault())
+                || Boolean.TRUE.equals(address.getIsDefault());
+        if (makeDefault) {
+            existing.forEach(item -> item.setIsDefault(false));
+            addressRepository.saveAll(existing);
+        }
+
+        address.setLabel(request.getLabel().trim().toUpperCase(Locale.ROOT));
+        address.setStreet(request.getStreet().trim());
+        address.setCity(request.getCity().trim());
+        address.setState(request.getState().trim());
+        address.setPincode(request.getPincode().trim());
+        address.setCountry(request.getCountry() == null || request.getCountry().isBlank()
+                ? "India" : request.getCountry().trim());
+        address.setIsDefault(makeDefault);
         return addressRepository.save(address);
     }
 
@@ -78,7 +104,16 @@ public class UserService {
         Address address = addressRepository.findByIdAndUserProfileId(addressId, userId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Address not found with id: " + addressId));
+        boolean wasDefault = Boolean.TRUE.equals(address.getIsDefault());
         addressRepository.delete(address);
+        if (wasDefault) {
+            addressRepository.findByUserProfileIdOrderByIdAsc(userId).stream()
+                    .findFirst()
+                    .ifPresent(nextDefault -> {
+                        nextDefault.setIsDefault(true);
+                        addressRepository.save(nextDefault);
+                    });
+        }
         return "Address deleted successfully";
     }
 }

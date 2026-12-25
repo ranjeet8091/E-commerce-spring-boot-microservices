@@ -41,6 +41,14 @@ public class UserController {
         return ResponseEntity.ok(userService.addAddress(userId, request));
     }
 
+    @PutMapping("/addresses/{addressId}")
+    public ResponseEntity<Address> updateAddress(
+            @Parameter(hidden = true) @RequestHeader("X-User-Id") Long userId,
+            @PathVariable Long addressId,
+            @Valid @RequestBody AddressRequest request) {
+        return ResponseEntity.ok(userService.updateAddress(userId, addressId, request));
+    }
+
     @GetMapping("/addresses")
     public ResponseEntity<List<Address>> getAddresses(
             @Parameter(hidden = true) @RequestHeader("X-User-Id") Long userId) {

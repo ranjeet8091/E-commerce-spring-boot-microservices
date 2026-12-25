@@ -15,7 +15,7 @@ public class UserEventConsumer {
 
     private final UserProfileRepository userProfileRepository;
 
-    @KafkaListener(topics = "${app.kafka.topic.user-events}", groupId = "user-service-group")
+    @KafkaListener(topics = "${app.kafka.topic.user-events}", groupId = "${spring.kafka.consumer.group-id}")
     public void handleUserRegistered(UserRegisteredEvent event) {
         log.info("Received USER_REGISTERED event from Kafka for userId: {}", event.getUserId());
 

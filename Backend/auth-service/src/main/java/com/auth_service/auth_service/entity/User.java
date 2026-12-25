@@ -1,6 +1,5 @@
 package com.auth_service.auth_service.entity;
 
-
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
@@ -21,11 +20,18 @@ public class User {
     @Column(nullable = false, unique = true, length = 100)
     private String email;
 
-    @Column(nullable = false, unique = true, length = 15)
+    @Column(nullable = true, unique = true, length = 15)
     private String phone;
 
-    @Column(nullable = false)
+    @Column(nullable = true)
     private String password;
+
+    @Column(nullable = false)
+    @Builder.Default
+    private String authProvider = "LOCAL";
+
+    @Column(nullable = true)
+    private String providerId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -43,6 +49,9 @@ public class User {
         this.createdAt = LocalDateTime.now();
         if (this.enabled == null) {
             this.enabled = true;
+        }
+        if (this.authProvider == null) {
+            this.authProvider = "LOCAL";
         }
     }
 }
